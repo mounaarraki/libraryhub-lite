@@ -1,0 +1,4 @@
+# node_modules : des milliers de fichiers, qu'on peut réinstaller avec npm
+node_modules
+# .env : contient des mots de passe, ne doit JAMAIS être publié
+.env

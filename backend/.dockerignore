@@ -1,0 +1,6 @@
+# Les dépendances sont réinstallées dans l'image (npm ci), inutile de les envoyer
+node_modules
+# Fichier de journal inutile
+npm-debug.log
+# Contient des secrets : ne jamais l'embarquer dans une image
+.env

@@ -1,0 +1,57 @@
+services:
+  # ───── SERVICE 1 : la base de données ─────
+  db:
+    # Image officielle téléchargée (version 16, légère)
+    image: postgres:16-alpine
+    environment:
+      # ${...} est remplacé par la valeur lue dans le fichier .env
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Nom de la base créée au premier démarrage
+      POSTGRES_DB: library
+    volumes:
+      # Volume nommé : les données survivent à l'arrêt du conteneur
+      - pg_data:/var/lib/postgresql/data
+      # Notre fichier SQL est placé dans le dossier magique d'initialisation.
+      # ":ro" = lecture seule. Il n'est exécuté QUE si le volume est vide.
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    # Test de santé : la base est-elle prête à répondre ?
+    # "$${...}" : le double $ empêche Compose de remplacer la variable lui-même ;
+    # c'est le conteneur qui la lira.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d library"]
+      interval: 5s # on teste toutes les 5 secondes
+      timeout: 5s # chaque test a 5 secondes pour répondre
+      retries: 10 # après 10 échecs, le service est déclaré en panne
+
+  # ───── SERVICE 2 : notre API ─────
+  backend:
+    # Construire l'image avec le Dockerfile du dossier ./backend
+    build: ./backend
+    ports:
+      # "port de votre machine : port du conteneur" -> http://localhost:3000
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      # Adresse de la base. Entre conteneurs, on utilise le NOM du service ("db"),
+      # pas "localhost" (qui désignerait le conteneur backend lui-même).
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/library
+      JWT_SECRET: ${JWT_SECRET}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      # Adresse du frontend autorisée par CORS
+      CORS_ORIGIN: http://localhost:5173
+    # Ne démarrer le backend qu'une fois la base déclarée "healthy"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Test de santé : appelle /api/health et réussit (0) ou échoue (1)
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+# Déclaration du volume utilisé par la base
+volumes:
+  pg_data:
